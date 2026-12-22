@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador de orçamento 2027</title>
+<meta name="claude:search" content="Simulador interativo do orçamento 2027 de margem líquida dos combustíveis de 12 postos, com abas de apresentação visual (margem por litro e volume por combustível e mês), navegação pelos dados e editor de cenários. Permite aplicar cenários (menor margem, 2ª menor, média), variar margem e volume, escolher meses, trimestres, postos e combustíveis, ver ponte volume x margem, mapa de calor, meta de margem, comparar cenários salvos e exportar os dados simulados para Excel. Painel de trabalho para reunião de diretoria.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <h1>Simulador de orçamento 2027<small>12 postos · só combustíveis · base Realizado jan a nov/26 (DivORC 11/2026) · dez/27 conforme a opção nos controles</small></h1>
+  <div class="acts">
+    <button class="btn" id="b-save">Guardar cenário</button>
+    <button class="btn" id="b-xlsx">Exportar Excel</button>
+    <button class="btn" id="b-copy">Copiar dados</button>
+    <button class="btn" id="b-reset">Reiniciar</button>
+    <button class="btn pri" id="b-aside">Ocultar controles</button>
+  </div>
+</header>
+
+<div class="app" id="app">
+<aside id="aside" aria-label="Controles do cenário">
+  <h3>Cenário</h3>
+  <div class="seg" id="scn">
+    <button data-s="R" aria-pressed="false">Realizado<small>26</small></button>
+    <button data-s="A" aria-pressed="false">A<small>menor</small></button>
+    <button data-s="B" aria-pressed="false">B<small>1ºT menor</small></button>
+    <button data-s="C" aria-pressed="true">C<small>média</small></button>
+  </div>
+  <div class="badge" id="scn-note"></div>
+
+  <h3>Margem por trimestre</h3>
+  <div id="qsrc"></div>
+
+  <h3>Meses de referência 2026</h3>
+  <div class="row"><label for="ref-from">De</label><select id="ref-from"></select><label for="ref-to" style="flex-basis:24px">até</label><select id="ref-to"></select></div>
+  <div class="note">As menores margens e a média saem destes meses. Meses sem volume ou com margem zero ficam fora.</div>
+
+  <h3>Variação sobre o cenário</h3>
+  <div class="sl"><div class="lab"><span>Margem unitária (%)</span><b id="v-gm"></b></div><input type="range" id="gm" min="-40" max="60" step="0.5"></div>
+  <div class="sl"><div class="lab"><span>Margem unitária (R$/L)</span><b id="v-delta"></b></div><input type="range" id="delta" min="-0.3" max="0.3" step="0.005"></div>
+  <div class="sl"><div class="lab"><span>Volume (%)</span><b id="v-gv"></b></div><input type="range" id="gv" min="-30" max="30" step="0.5"></div>
+
+  <details>
+    <summary>Ajuste fino por trimestre e combustível</summary>
+    <div class="note">Margem unitária em %, soma-se multiplicando à variação geral.</div>
+    <div class="mini one" id="qm"></div>
+    <div class="mini one" id="fm"></div>
+  </details>
+  <details>
+    <summary>Ajuste fino por posto</summary>
+    <div class="mini" id="pm"><span></span><span class="h">Margem %</span><span class="h">Volume %</span></div>
+  </details>
+
+  <h3>Dezembro/27</h3>
+  <div class="row"><label for="dec" style="flex-basis:60px">Volume</label>
+    <select id="dec"><option value="zero">Zerado (sem realizado)</option><option value="avg">Média de jan a nov</option><option value="nov">Repetir novembro</option></select></div>
+
+  <h3>Meta de margem</h3>
+  <div class="goal">
+    <div class="row" style="margin-top:0"><label for="target" style="flex-basis:90px">Meta (R$ mi)</label><input type="number" id="target" step="0.1" placeholder="ex.: 72"></div>
+    <div class="chips" id="target-quick" style="margin-top:6px"></div>
+    <div class="res" id="goal-res"></div>
+  </div>
+</aside>
+
+<main>
+  <section class="filters" aria-label="Recortes">
+    <div class="fr"><span>Período</span>
+      <button class="chip q" data-p="all">Ano</button><button class="chip q" data-p="ytd">Jan a nov</button>
+      <button class="chip q" data-p="q0">1º tri</button><button class="chip q" data-p="q1">2º tri</button><button class="chip q" data-p="q2">3º tri</button><button class="chip q" data-p="q3">4º tri</button>
+    </div>
+    <div class="fr"><span>Meses</span><div class="chips" id="months"></div></div>
+    <div class="fr"><span>Postos</span><div class="chips" id="postos"></div></div>
+    <div class="fr"><span>Combustíveis</span><div class="chips" id="fuels"></div></div>
+  </section>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="tabs" role="tablist" id="tabs">
+    <button role="tab" data-t="geral">Visão geral</button>
+    <button role="tab" data-t="apres">Apresentação</button>
+    <button role="tab" data-t="dados">Dados</button>
+    <button role="tab" data-t="criar">Criar cenário</button>
+    <button role="tab" data-t="posto">Por posto</button>
+    <button role="tab" data-t="comb">Por combustível</button>
+    <button role="tab" data-t="mes">Meses e trimestres</button>
+    <button role="tab" data-t="mapa">Mapa posto x combustível</button>
+    <button role="tab" data-t="salvos">Cenários salvos</button>
+  </div>
+  <div id="view"></div>
+</main>
+</div>
+
+<dialog id="dlg"><form method="dialog" style="margin:0"><div id="dlg-body"></div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="btn" value="x">Fechar</button></div></form></dialog>
+
+<script src="script.js"></script>
+</body>
+</html>
