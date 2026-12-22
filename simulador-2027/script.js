@@ -8,7 +8,7 @@ const PRE_NOTE={R:'Margem de cada mês igual à de 2026.',A:'Menor margem unitá
 const ALLM=[...Array(12).keys()],ALLP=[...Array(NP).keys()],ALLF=[...Array(NF).keys()];
 const zeros=n=>Array(n).fill(0);
 const grid=v=>Array.from({length:NF},()=>Array(12).fill(v));
-const base=()=>({scn:'C',src:PRESET.C.src.slice(),refFrom:2,refTo:10,gm:0,delta:0,gv:0,qm:zeros(4),fm:zeros(NF),pm:zeros(NP),pv:zeros(NP),dec:'zero',months:ALLM.slice(),postos:ALLP.slice(),fuels:ALLF.slice(),tab:'geral',target:'',mAdj:grid(0),fixU:grid(null),vAdj:grid(0),edMode:'pct',pres:{mode:'grid',i:0},ex:{metric:'u',what:'sim',rows:'f'}});
+const base=()=>({scn:'C',src:PRESET.C.src.slice(),refFrom:2,refTo:10,gm:0,delta:0,gv:0,qm:zeros(4),fm:zeros(NF),pm:zeros(NP),pv:zeros(NP),dec:'zero',months:ALLM.slice(),postos:ALLP.slice(),fuels:ALLF.slice(),tab:'geral',target:'',mAdj:grid(0),fixU:grid(null),vAdj:grid(0),edMode:'pct',pres:{mode:'grid',i:0,labels:true},ex:{metric:'u',what:'sim',rows:'f'}});
 let S=base();
 let saved=[];let sortK={posto:'m27',comb:'m27'};let sortD={posto:-1,comb:-1};let heatMode='unit';
 
@@ -240,23 +240,36 @@ function volSeries(c,fuels){
   const a=agg(c,Object.assign({},S,{months:ALLM,fuels}),(r,m)=>m);
   return{real:ALLM.map(m=>(a.get(m)||{v26:0}).v26),sim:ALLM.map(m=>(a.get(m)||{v27:0}).v27)};
 }
+const showLab=()=>S.pres.labels!==false;
+/* afasta rótulos do mesmo mês para que não se sobreponham, mantendo-os o mais perto possível do ponto */
+function spreadY(ys,gap,top,bot){
+  const bl=[];ys.forEach((y,i)=>{bl.push({s:y-i*gap,n:1});while(bl.length>1&&bl[bl.length-2].s/bl[bl.length-2].n>bl[bl.length-1].s/bl[bl.length-1].n){const b=bl.pop(),a=bl[bl.length-1];a.s+=b.s;a.n+=b.n}});
+  const lim=bot-(ys.length-1)*gap,out=[];bl.forEach(b=>{for(let k=0;k<b.n;k++)out.push(Math.max(top,Math.min(lim,b.s/b.n))+out.length*gap)});return out;
+}
 function lineChart(sers,o){
-  const W=o.w||440,H=o.h||250,L=o.big?46:38,R=12,T=14,B=26,y0=o.ymin,y1=o.ymax;
-  const y=v=>T+(H-T-B)*(1-(v-y0)/((y1-y0)||1)),x=m=>L+(W-L-R)*m/11;
+  const lb=showLab(),W=o.w||440,H=o.h||250,L=o.big?46:38,R=12,T=lb?20:14,B=26,y0=o.ymin,y1=o.ymax,pad=lb?18:0;
+  const y=v=>T+(H-T-B)*(1-(v-y0)/((y1-y0)||1)),x=m=>L+pad+(W-L-R-2*pad)*m/11;
   let g='';for(let i=0;i<=4;i++){const v=y0+(y1-y0)*i/4;g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-5}" y="${y(v)+3.5}" text-anchor="end" font-size="${o.big?11:10}" class="mut">${f2.format(v)}</text>`}
   if(y0<0)g+=`<line x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--muted)" stroke-dasharray="3 3"/>`;
   g+=MN.map((m,i)=>`<text x="${x(i)}" y="${H-8}" text-anchor="middle" font-size="${o.big?11:9.5}" class="mut">${m}</text>`).join('');
   const lines=sers.map(s=>{let d='',pen=false,dots='';s.vals.forEach((v,m)=>{if(v==null){pen=false;return}d+=(pen?'L':'M')+x(m).toFixed(1)+' '+y(v).toFixed(1);pen=true;dots+=`<circle cx="${x(m)}" cy="${y(v)}" r="${o.big?3.4:2.4}" fill="${s.color}"><title>${esc(s.name)} · ${MN[m]}: R$ ${f3.format(v)}/L</title></circle>`});
     return`<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.w||(o.big?2.4:1.8)}" ${s.dash?'stroke-dasharray="5 3"':''} stroke-linejoin="round"/>${dots}`}).join('');
-  return`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label||'Margem unitária por mês')}">${g}${lines}</svg>`;
+  let labs='';if(lb){const fs=o.big?12:11,fm=o.big?f3:f2;ALLM.forEach(m=>{
+    const it=sers.filter(s=>s.vals[m]!=null).map(s=>({s,v:s.vals[m]})).sort((a,b)=>b.v-a.v);if(!it.length)return;
+    const ys=spreadY(it.map(i=>y(i.v)-6),fs+.5,fs-1,H-B-2);
+    it.forEach((i,k)=>{labs+=`<text class="lb" x="${x(m).toFixed(1)}" y="${ys[k].toFixed(1)}" text-anchor="middle" font-size="${fs}" style="fill:color-mix(in srgb,${i.s.color} 60%,var(--ink))">${(Math.abs(i.v)<.01?f3:fm).format(i.v)}</text>`})})}
+  return`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label||'Margem unitária por mês')}">${g}${lines}${labs}</svg>`;
 }
 function niceAxis(mx){const p=Math.pow(10,Math.floor(Math.log10(mx)));for(const k of [.1,.2,.25,.5,1,2,2.5,5,10]){const step=k*p,n=Math.ceil(mx/step-1e-9);if(n<=5)return{step,n,max:step*n}}return{step:p*10,n:1,max:p*10}}
 function barPair(vs,o){
-  const W=o.w||440,H=o.h||220,L=o.big?48:40,R=8,T=14,B=26;let mx=1;vs.real.concat(vs.sim).forEach(v=>{mx=Math.max(mx,v)});const nice=niceAxis(mx);mx=nice.max;
+  const W=o.w||440,H=o.h||220,L=o.big?48:40,R=8,B=26,lb=showLab();let mx=1;vs.real.concat(vs.sim).forEach(v=>{mx=Math.max(mx,v)});const nice=niceAxis(mx);
+  /* rótulo na horizontal quando cabe na barra; senão, na vertical */
+  const fs=o.big?12:11,len=f0.format(mx/1e3).length*fs*.55,flat=len<=(W-L-R)/12*.4,T=lb?(flat?20:len+12):14;mx=nice.max;
   const y=v=>T+(H-T-B)*(1-v/mx),bw=(W-L-R)/12;
   let g='';for(let i=0;i<=nice.n;i++){const v=nice.step*i;g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-5}" y="${y(v)+3.5}" text-anchor="end" font-size="${o.big?11:10}" class="mut">${f0.format(v/1e3)}</text>`}
+  const tag=(v,cx)=>{if(!lb||!(v>0))return'';const ty=y(v)-5;return flat?`<text class="lb" x="${cx}" y="${ty}" text-anchor="middle" font-size="${fs}">${f0.format(v/1e3)}</text>`:`<text class="lb" transform="translate(${(cx+fs*.36).toFixed(1)} ${ty.toFixed(1)}) rotate(-90)" font-size="${fs}">${f0.format(v/1e3)}</text>`};
   let b='';ALLM.forEach(m=>{const x=L+m*bw+bw*.1,w=bw*.38;
-    b+=`<rect x="${x}" y="${y(vs.real[m])}" width="${w}" height="${Math.max(0,y(0)-y(vs.real[m]))}" rx="2" fill="${COL.real}"><title>Realizado ${MN[m]}/26: ${mil(vs.real[m])} mil L</title></rect><rect x="${x+w+1.5}" y="${y(vs.sim[m])}" width="${w}" height="${Math.max(0,y(0)-y(vs.sim[m]))}" rx="2" fill="${o.col||COL.gold}"><title>Simulado ${MN[m]}/27: ${mil(vs.sim[m])} mil L</title></rect><text x="${L+m*bw+bw/2}" y="${H-8}" text-anchor="middle" font-size="${o.big?11:9.5}" class="mut">${MN[m]}</text>`;});
+    b+=`<rect x="${x}" y="${y(vs.real[m])}" width="${w}" height="${Math.max(0,y(0)-y(vs.real[m]))}" rx="2" fill="${COL.real}"><title>Realizado ${MN[m]}/26: ${mil(vs.real[m])} mil L</title></rect><rect x="${x+w+1.5}" y="${y(vs.sim[m])}" width="${w}" height="${Math.max(0,y(0)-y(vs.sim[m]))}" rx="2" fill="${o.col||COL.gold}"><title>Simulado ${MN[m]}/27: ${mil(vs.sim[m])} mil L</title></rect><text x="${L+m*bw+bw/2}" y="${H-8}" text-anchor="middle" font-size="${o.big?11:9.5}" class="mut">${MN[m]}</text>`+tag(vs.real[m],x+w/2)+tag(vs.sim[m],x+w*1.5+1.5);});
   return`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label||'Volume mês a mês')}">${g}${b}</svg>`;
 }
 function presModel(){
@@ -275,7 +288,7 @@ function volHeader(vs){const a=vs.real.reduce((x,y)=>x+y,0),b=vs.sim.reduce((x,y
 function viewApres(c){
   const M=presModel();const p=S.pres;
   const savedChips=saved.length?`<span class="mut" style="font-size:12px">Incluir salvos:</span>`+saved.map((s,i)=>`<button class="chip q" data-sv="${i}" aria-pressed="${showSaved.has(i)}">${esc(s.name)}</button>`).join(''):'';
-  const bar=`<div class="pbar"><button class="chip q" data-pm="grid" aria-pressed="${p.mode==='grid'}">Todos os gráficos</button><button class="chip q" data-pm="slide" aria-pressed="${p.mode==='slide'}">Slide a slide</button><span class="sp"></span>${savedChips}</div>`;
+  const bar=`<div class="pbar"><button class="chip q" data-pm="grid" aria-pressed="${p.mode==='grid'}">Todos os gráficos</button><button class="chip q" data-pm="slide" aria-pressed="${p.mode==='slide'}">Slide a slide</button><button class="chip q" data-lb="1" aria-pressed="${showLab()}">Rótulos</button><span class="sp"></span>${savedChips}</div>`;
   if(p.mode==='slide'){
     p.i=Math.max(0,Math.min(M.slides.length-1,p.i));const sl=M.slides[p.i];let body='';
     if(sl.t==='m'){
@@ -291,9 +304,9 @@ function viewApres(c){
     }
     return`${bar}<div class="slide"><div class="pbar"><button class="btn" data-nav="-1" ${p.i===0?'disabled':''}>◀ Anterior</button><span class="sp" style="text-align:center;color:var(--muted);font-size:13px">${p.i+1} de ${M.slides.length} · use as setas do teclado</span><button class="btn" data-nav="1" ${p.i===M.slides.length-1?'disabled':''}>Próximo ▶</button></div><h2>${esc(sl.title)}</h2>${body}</div>`;
   }
-  const mcards=M.ser.map(s=>`<div class="pcard"><h3>${esc(s.o.n)}<small>R$/L por mês</small></h3>${lineChart(seriesOf(s,M.act),{w:440,h:240,ymin:M.lo,ymax:M.hi,label:s.o.n})}</div>`).join('');
+  const mcards=M.ser.map(s=>`<div class="pcard"><h3>${esc(s.o.n)}<small>R$/L por mês</small></h3>${lineChart(seriesOf(s,M.act),{w:640,h:330,ymin:M.lo,ymax:M.hi,label:s.o.n})}</div>`).join('');
   const cc=compute(S);const vt=volSeries(cc,S.fuels);
-  const vcards=`<div class="pcard"><h3>Todos os selecionados${volHeader(vt)}</h3>${barPair(vt,{w:440,h:230})}</div>`+S.fuels.map(f=>{const vs=volSeries(cc,[f]);if(!vs.real.some(v=>v>0)&&!vs.sim.some(v=>v>0))return'';return`<div class="pcard"><h3>${D.fuels[f]}${volHeader(vs)}</h3>${barPair(vs,{w:440,h:230})}</div>`}).join('');
+  const vcards=`<div class="pcard"><h3>Todos os selecionados${volHeader(vt)}</h3>${barPair(vt,{w:640,h:290})}</div>`+S.fuels.map(f=>{const vs=volSeries(cc,[f]);if(!vs.real.some(v=>v>0)&&!vs.sim.some(v=>v>0))return'';return`<div class="pcard"><h3>${D.fuels[f]}${volHeader(vs)}</h3>${barPair(vs,{w:640,h:290})}</div>`}).join('');
   return`${bar}<div class="card" style="margin-top:0"><h2>Margem unitária por combustível e mês</h2><p class="n">Um gráfico para o realizado e um para cada cenário. “Seu cenário” inclui os ajustes que você fez nos controles e no editor.</p>${legend(M.act)}<div class="pgrid">${mcards}</div></div>
   <div class="card"><h2>Volume por combustível, mês a mês</h2><p class="n">Realizado 2026 contra o volume do seu cenário. Eixo em mil litros. Mude o volume pelo controle “Volume (%)” ou pela matriz de volume do editor.</p><div class="lg"><span><i style="background:var(--grey);height:10px"></i>Realizado 2026</span><span><i style="background:var(--gold);height:10px"></i>Simulado 2027</span></div><div class="pgrid">${vcards}</div></div>`;
 }
@@ -501,6 +514,7 @@ function boot(d){
     const ld=e.target.closest('[data-load]');if(ld){const s=saved[+ld.dataset.load];const tab=S.tab,mo=S.months,po=S.postos,fu=S.fuels;S=Object.assign(base(),JSON.parse(JSON.stringify(s.st)),{tab:'geral',months:mo,postos:po,fuels:fu});update();return}
     const dl=e.target.closest('[data-del]');if(dl){saved.splice(+dl.dataset.del,1);showSaved=new Set();persist();render();return}
     const pm=e.target.closest('[data-pm]');if(pm){S.pres.mode=pm.dataset.pm;update();return}
+    if(e.target.closest('[data-lb]')){S.pres.labels=!showLab();update();return}
     const sv=e.target.closest('[data-sv]');if(sv){const i=+sv.dataset.sv;showSaved.has(i)?showSaved.delete(i):showSaved.add(i);render();return}
     const nv=e.target.closest('[data-nav]');if(nv){S.pres.i+=+nv.dataset.nav;update();return}
     const em=e.target.closest('[data-em]');if(em){S.edMode=em.dataset.em;update();return}
